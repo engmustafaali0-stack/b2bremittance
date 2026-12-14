@@ -732,7 +732,8 @@ function benFull(b,plain){ const c=CORRIDORS[b.cc]; const ch=(b.changed&&!plain)
   return `<div class="kv"><span class="k">Country and method</span><span class="v">${c.flag} ${c.name} · ${methodOf(b).name}</span></div>`+
    benFields(b).map(([l,v])=>`<div class="kv" ${ch[l]?'style="background:var(--yellow50);border-radius:6px;padding-left:6px;padding-right:6px"':''}><span class="k">${l}${ch[l]?' <span class="tag t-yellow" style="padding:1px 6px">Changed</span>':''}</span><span class="v num">${v}</span></div>`).join('')+cpvHtml(b)+
    `<div class="kv"><span class="k">Delivery</span><span class="v">${etaOf(b)}</span></div>`+
-   (b.addedAt?`<div class="kv"><span class="k">Added</span><span class="v">${USERS[b.addedBy||'admin'].name} · ${b.addedAt}</span></div>`:''); }
+   (b.addedAt?`<div class="kv"><span class="k">Added</span><span class="v">${USERS[b.addedBy||'admin'].name} · ${b.addedAt}</span></div>`:'')+
+   (b.waived?`<div class="kv"><span class="k">Waiting period</span><span class="v">Waived by ${USERS[b.addedBy||'admin'].name} · ${b.waivedAt}</span></div>`:(b.addedTs?`<div class="kv"><span class="k">Waiting period</span><span class="v">4 hours, until ${t12(holdEnd(b))}</span></div>`:'')); }
 const tick = () => { S.rates = Object.fromEntries(Object.entries(CORRIDORS).map(([k,c])=>[k,+(c.rate*(1+(Math.random()-.5)*0.004)).toFixed(4)])); };
 const ic = {
   wallet:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"/></svg>',
@@ -1092,13 +1093,13 @@ function vBens(){
   <div class="card" style="padding:8px 8px 0"><div class="table-wrap"><table>
   <thead><tr><th>Beneficiary</th><th>Country and method</th><th>Account</th><th>Delivery</th><th>Status</th><th></th></tr></thead>
   <tbody>${S.beneficiaries.map(b=>{const c=CORRIDORS[b.cc];const m=methodOf(b);return `<tr class="click" onclick="location.hash='#ben/${b.id}'"><td><div style="font-weight:600">${b.nick}</div><div class="small muted">${b.name}</div></td><td><span class="flag">${c.flag}</span> ${c.name} · ${m.name}</td><td class="num">${b.bank}<br><span class="small muted">${b.acct}</span></td><td class="small">${m.eta}${sinfo('Same day')}</td><td>${btag(b)}${holdNote(b)}</td><td>${payable(b)?`<button class="btn btn-sm btn-secondary" onclick="event.stopPropagation();startPay('${b.cc}','${b.id}')">Pay</button>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
-  <p class="small muted mt16">New beneficiaries show as Pending and can be paid 4 hours after they're added. Changing a beneficiary's bank details goes through the same check as adding a new one.</p>`;
+  <p class="small muted mt16">New beneficiaries can be paid once checked. If the 4 hour waiting period is kept when adding one, it shows as Pending until then. Changing a beneficiary's bank details goes through the same check as adding a new one.</p>`;
 }
 
 /* ================= ADD BENEFICIARY ================= */
 function startBen(cc,fromPay){
   if(S.disabled){ location.hash='#intl'; return; }
-  S.benDraft={cc:cc||null,method:null,vals:{},fromPay:!!fromPay};
+  S.benDraft={cc:cc||null,method:null,vals:{},fromPay:!!fromPay,waive:true};
   if(cc && CORRIDORS[cc].methods.length===1) S.benDraft.method='bank';
   closeModal(); location.hash='#ben-new'; render();
 }
@@ -1114,7 +1115,8 @@ function vBenNew(){
     </div>
     ${f?`<form autocomplete="off" onsubmit="return false"><div class="grid g2">${f.map(([lbl,ex],i)=>`<div class="field"><label class="f">${lbl}</label><input class="input" id="bf${i}" name="bf-${Date.now()}-${i}" autocomplete="off" data-lpignore="true" value="${d.vals[i]??''}" placeholder="e.g. ${ex}" oninput="S.benDraft.vals[${i}]=this.value;this.classList.remove('err')"></div>`).join('')}</div></form>
     <button class="btn btn-ghost btn-sm" style="padding:0" onclick="fillBen()">Fill with sample details</button>
-    <p class="small muted mt16">We check every new beneficiary before you can pay them. This usually takes a few minutes. You can pay a new beneficiary 4 hours after you add it.${methodOf({cc:d.cc,method:d.method}).cpv?' Where the bank supports it, we also confirm the account name with the bank.':''}</p>`:''}
+    <label class="check mt16"><input type="checkbox" id="waive" ${d.waive?'checked':''} onchange="S.benDraft.waive=this.checked"><span><b>Waive the 4 hour waiting period for this beneficiary</b><br><span class="small muted">If you untick this, you can pay this beneficiary 4 hours after you add it.</span></span></label>
+    <p class="small muted mt16">We check every new beneficiary before you can pay them. This usually takes a few minutes.${methodOf({cc:d.cc,method:d.method}).cpv?' Where the bank supports it, we also confirm the account name with the bank.':''}</p>`:''}
     <div class="row mt24" style="justify-content:flex-end"><a class="btn btn-secondary" href="${back}">Cancel</a><button class="btn btn-primary" ${f?'':'disabled'} onclick="benSubmit()">Add beneficiary</button></div>
   </div></div>`;
 }
@@ -1124,7 +1126,7 @@ function benSubmit(){
   let ok=true; f.forEach((x,i)=>{ if(!d.vals[i]){ ok=false; const el=$('#bf'+i); if(el) el.classList.add('err'); } }); if(!ok){ toast('Fill in all the details'); return; }
   const acctIdx=f.findIndex(x=>/Account number|IBAN|account ID/.test(x[0])); const bankIdx=f.findIndex(x=>x[0]==='Bank name');
   const short=d.vals[0].split(/[ ,]/)[0]+' '+(d.vals[0].split(/[ ,]/)[1]||'');
-  const nb={id:'B'+(S.beneficiaries.length+1),name:d.vals[0],nick:short.trim(),cc:d.cc,method:d.method,acct:'•••• '+String(d.vals[acctIdx]||'0000').replace(/\s/g,'').slice(-4),bank:bankIdx>=0?d.vals[bankIdx]:(d.method==='wallet'?'Alipay':'Bank'),vals:{...d.vals},cpv:methodOf({cc:d.cc,method:d.method}).cpv?(S.forceNoMatch?{status:'nomatch',name:'GOLDEN BAY HOLDINGS LTD'}:{status:'match',name:d.vals[0].toUpperCase().replace(/[.,]/g,'')}):{status:'na'},status:'screening',addedBy:S.persona,addedAt:now(),addedTs:Date.now(),fromPay:d.fromPay&&!!S.draft,needInfo:!!S.forceBenInfo,failScreen:!!S.forceBenFail};
+  const nb={id:'B'+(S.beneficiaries.length+1),name:d.vals[0],nick:short.trim(),cc:d.cc,method:d.method,acct:'•••• '+String(d.vals[acctIdx]||'0000').replace(/\s/g,'').slice(-4),bank:bankIdx>=0?d.vals[bankIdx]:(d.method==='wallet'?'Alipay':'Bank'),vals:{...d.vals},cpv:methodOf({cc:d.cc,method:d.method}).cpv?(S.forceNoMatch?{status:'nomatch',name:'GOLDEN BAY HOLDINGS LTD'}:{status:'match',name:d.vals[0].toUpperCase().replace(/[.,]/g,'')}):{status:'na'},status:'screening',addedBy:S.persona,addedAt:now(),addedTs:d.waive?null:Date.now(),waived:!!d.waive,waivedAt:d.waive?now():null,fromPay:d.fromPay&&!!S.draft,needInfo:!!S.forceBenInfo,failScreen:!!S.forceBenFail};
   S.beneficiaries.push(nb); S.forceBenInfo=false; S.forceBenFail=false; S.forceNoMatch=false; S.benDraft=null;
   location.replace('#ben/'+nb.id); screenBen(nb);
 }
@@ -1684,8 +1686,7 @@ const SCEN=[
   ['Returned by the bank and refunded','The supplier\'s bank sent it back after completion.',()=>{location.hash='#txn/IP-10233';},'Open'],
   ['Rate changes at Authorize','When Omar clicks Authorize, the final rate is fetched once more. A confirmation shows the final AED total and what Hengtai receives, here with a changed rate, before password and authenticator OTP.',()=>{S.persona='admin';S.forceRateMove=true;location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Try it'],
   ['Corridor temporarily unavailable','Payments to Türkiye are paused and can\'t be selected.',()=>{S.pausedCorridor='TR';S.introSeen=true;location.hash='#intl';},'Try it'],
-  ['New beneficiary: 4 hour hold','Pacific Components was added 2 hours ago. It shows as Pending with the time it can be paid, and it can\'t be picked for a payment until the 4 hours have passed.',()=>{S.persona='maker';S.introSeen=true;location.hash='#beneficiaries';},'Try it'],
-  ['Skip the hold for this demo','Adds a beneficiary and lets you pay it straight away, so the rest of the journey can be shown. In the product, the 4 hour hold always applies.',()=>{S.persona='maker';S.skipHold=true;location.hash='#beneficiaries';setTimeout(()=>startBen(),50);},'Try it'],
+  ['New beneficiary: 4 hour hold','Pacific Components was added 2 hours ago with the waiver unticked. It shows as Pending with the time it can be paid, and it can\'t be picked for a payment until the 4 hours have passed. New beneficiaries have the waiver ticked by default and can be paid once checked.',()=>{S.persona='maker';S.introSeen=true;location.hash='#beneficiaries';},'Try it'],
   ['Beneficiary needs more information','After review, the maker has 72 hours to upload a document before the beneficiary can be paid.',()=>{S.persona='maker';S.forceBenInfo=true;location.hash='#beneficiaries';setTimeout(()=>startBen(),50);},'Try it'],
   ['Beneficiary can\'t be added','Screening doesn\'t clear. The business only sees that it couldn\'t be added, with no reason.',()=>{S.persona='maker';S.forceBenFail=true;location.hash='#beneficiaries';setTimeout(()=>startBen(),50);},'Try it'],
   ['Bank details changed before a payment','Hengtai\'s account was changed yesterday by Sara. Omar sees the full bank details when approving and verifies them himself.',()=>{S.persona='admin';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open'],

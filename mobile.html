@@ -173,6 +173,9 @@ textarea.in{height:auto;min-height:84px;padding:12px 14px;resize:none}
 .empty{text-align:center;color:var(--slate);padding:28px 8px;font-size:14px}
 .flag{font-size:22px;line-height:1}
 .upd{animation:fl 1.2s ease}@keyframes fl{0%{background:#FEF3C7}100%{background:#fff}}
+
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:12px 0 4px}
+.chk input{width:20px;height:20px;margin-top:1px;accent-color:#001498;flex:none}
 </style>
 </head>
 <body>
@@ -324,7 +327,7 @@ function vIntl(){
 }
 function vPayments(){ const f=S.pf||'all'; const L=S.pays.filter(p=>f==='all'||(f==='prog'?['checking','pending_info','review','awaiting','approved','processing'].includes(p.status):['completed','failed','cancelled','rejected','expired','withdrawn'].includes(p.status)));
   return shell({title:'Payments',back:"history.back()",body:`<div class="seg"><button class="${f==='all'?'on':''}" onclick="S.pf='all';render()">All</button><button class="${f==='prog'?'on':''}" onclick="S.pf='prog';render()">In progress</button><button class="${f==='done'?'on':''}" onclick="S.pf='done';render()">Finished</button></div><div class="card" style="padding:4px 16px">${L.length?L.map(payRow).join(''):'<div class="empty">Nothing here</div>'}</div>`}); }
-function vBens(){ return shell({title:'Beneficiaries',back:"history.back()",body:`${S.bens.filter(inHold).map(b=>`<div class="alert a-info">${I(ic.info,18)}<div><b>${b.nick} is pending.</b> You can pay it from ${t12(holdEnd(b))}. New beneficiaries can be paid 4 hours after they're added.</div></div>`).join('')}<div class="card" style="padding:4px 16px">${S.bens.map(b=>`<div class="li"><div class="ic"><span class="flag">${COR[b.cc].f}</span></div><div class="grow"><div class="t">${b.nick}</div><div class="s">${b.bank} ${b.acct} · Same day</div></div>${inHold(b)?`<span class="tag t-yellow">Pending</span>${infoBtn('Pending')}`:b.status==='active'?'<span class="tag t-green">Active</span>':'<span class="tag t-yellow">Being checked</span>'}</div>${inHold(b)?`<div class="xs muted" style="margin:-6px 0 10px 52px">Pay from ${t12(holdEnd(b))}</div>`:''}`).join('')}</div><p class="help mt12">New beneficiaries show as Pending and can be paid 4 hours after they're added.</p>`,cta:`<button class="btn btn-p" onclick="addBen()">${I(ic.plus,18)} Add beneficiary</button>`}); }
+function vBens(){ return shell({title:'Beneficiaries',back:"history.back()",body:`${S.bens.filter(inHold).map(b=>`<div class="alert a-info">${I(ic.info,18)}<div><b>${b.nick} is pending.</b> You can pay it from ${t12(holdEnd(b))}. New beneficiaries can be paid 4 hours after they're added.</div></div>`).join('')}<div class="card" style="padding:4px 16px">${S.bens.map(b=>`<div class="li"><div class="ic"><span class="flag">${COR[b.cc].f}</span></div><div class="grow"><div class="t">${b.nick}</div><div class="s">${b.bank} ${b.acct} · Same day</div></div>${inHold(b)?`<span class="tag t-yellow">Pending</span>${infoBtn('Pending')}`:b.status==='active'?'<span class="tag t-green">Active</span>':'<span class="tag t-yellow">Being checked</span>'}</div>${inHold(b)?`<div class="xs muted" style="margin:-6px 0 10px 52px">Pay from ${t12(holdEnd(b))}</div>`:''}`).join('')}</div><p class="help mt12">New beneficiaries can be paid once checked, or 4 hours after they're added if the waiting period is kept.</p>`,cta:`<button class="btn btn-p" onclick="addBen()">${I(ic.plus,18)} Add beneficiary</button>`}); }
 
 /* ---------- new payment: one step per screen ---------- */
 function lastTo(id){ return S.pays.find(p=>p.ben===id); }
@@ -390,9 +393,10 @@ function addBen(cc){ cc=cc||'CN'; openSheet(`<h2>New beneficiary in ${COR[cc].n}
   <label class="f">Registered company name</label><input class="in" id="bn" placeholder="As registered with the bank">
   <label class="f">Bank name</label><input class="in" id="bb" placeholder="For example Bank of China">
   <label class="f">Account number</label><input class="in" id="ba" inputmode="numeric" placeholder="Account number">
-  <div class="help">Delivery: Same day. We check every new beneficiary before you can pay them. This usually takes a few minutes. You can pay a new beneficiary 4 hours after you add it.</div>
+  <label class="chk mt12"><input type="checkbox" id="bw" checked><span><b>Waive the 4 hour waiting period</b><span class="xs muted" style="display:block">If you untick this, you can pay this beneficiary 4 hours after you add it.</span></span></label>
+  <div class="help">Delivery: Same day. We check every new beneficiary before you can pay them. This usually takes a few minutes.</div>
   <button class="btn btn-p mt16" onclick="saveBen('${cc}')">Save beneficiary</button>`); }
-function saveBen(cc){ const n=($('#bn').value||'New Supplier Co.').trim(); const id='B'+(S.bens.length+1); const nb={id,nick:n.split(' ').slice(0,2).join(' '),name:n,cc,bank:$('#bb').value||'Bank',acct:'•••• '+(($('#ba').value||'0000').slice(-4)),status:'screening',cpv:'na',addedTs:Date.now()}; S.bens.push(nb); closeSheet(); toast('Saved. Being checked.'); render();
+function saveBen(cc){ const n=($('#bn').value||'New Supplier Co.').trim(); const id='B'+(S.bens.length+1); const nb={id,nick:n.split(' ').slice(0,2).join(' '),name:n,cc,bank:$('#bb').value||'Bank',acct:'•••• '+(($('#ba').value||'0000').slice(-4)),status:'screening',cpv:'na',addedTs:$('#bw').checked?null:Date.now(),waived:$('#bw').checked}; S.bens.push(nb); closeSheet(); toast('Saved. Being checked.'); render();
   setTimeout(()=>{ nb.status='active'; toast(inHold(nb)?`${nb.nick} added and pending. Pay from ${t12(holdEnd(nb))}`:`${nb.nick} is ready to pay`); if(S.d&&S.d.step===2&&S.d.cc===cc&&payable(nb)) pickBen(id); else render(); },2500); }
 function submitPay(){ const d=S.d; const p={id:'IP-'+(S.seq++),ben:d.ben,recv:+(+d.recv).toFixed(2),rate:S.rates[d.cc],status:'checking',by:S.persona,at:now(),purpose:d.purpose,sof:d.sof,inv:d.invNo}; S.pays.unshift(p); S.d=null; go('#done/'+p.id); screen(p); }
 function screen(p){ setTimeout(()=>{ if(p.status!=='checking') return; if(S.forceDocs){ S.forceDocs=false; p.status='pending_info'; p.infoDue=plusH(5); notify(p.by,'Documents required',`We need a few more details for ${p.id}.`,'#txn/'+p.id); } else clearPay(p); render(); },3000); }
