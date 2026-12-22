@@ -913,7 +913,7 @@ function vHome(){
   const u=me();
   const items=approvalItems().filter(i=>i.status==='pending');
   const mine = isAdmin()? items.filter(i=>i.by!=='admin') : items.filter(i=>i.by===S.persona);
-  const recent=[...S.payments.slice().sort((x,y)=>x.id<y.id?1:-1).slice(0,2).map(p=>({t:'International payment to '+ben(p.ben).nick,s:p.id+' · '+p.at,amt:'− '+money(total(p)),icon:CORRIDORS[ben(p.ben).cc].flag,go:'#txn/'+p.id,st:tag(p.status)})),...S.other.map(o=>({...o,st:''}))];
+  const recent=[...S.payments.slice().sort((x,y)=>x.id<y.id?1:-1).slice(0,2).map(p=>({t:'International Transfer - '+ben(p.ben).nick,s:p.id+' · '+p.at,amt:'− '+money(total(p)),icon:CORRIDORS[ben(p.ben).cc].flag,go:'#txn/'+p.id,st:tag(p.status)})),...S.other.map(o=>({...o,st:''}))];
   return `
   <h1>Good afternoon, ${u.first}</h1><p class="sub-title">Here's where Al Noor Trading stands today.</p>
   <div class="grid g-main">
@@ -1515,8 +1515,9 @@ function confirmFinal(id){
       <div class="kv"><span class="k">Balance after this payment</span><span class="v" style="${short?'color:var(--red600)':''}">${nm(S.balance-tot)}</span></div>
     </div>
     ${short?`<div class="alert a-err mt8"><span class="ic">${ic.warn}</span><div>Not enough balance. <a href="javascript:closeModal();topUp()">Add money</a> before you authorize.</div></div>`:''}
+    <p class="small muted" id="consentLine" style="margin:16px 0 0">By authorizing, you confirm the payment details are correct and agree to the botim business terms and conditions, including sharing the payment and beneficiary details with our partners to screen and complete this payment.</p>
   </div>
-  <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" ${short?'disabled':''} id="finalOk">Continue</button></div>`);
+  <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" ${short?'disabled':''} id="finalOk">Authorize</button></div>`);
   const ok=$('#finalOk'); if(ok) ok.onclick=()=>{ closeModal(); otpFlow('Authorize request',()=>{ executePay(p,r); S.dRemark=''; closeDrawer(); render(); toast('Authorized'); }); };
 }
 function withdrawReq(id){ const p=pay(id); if(!['checking','pending_info','review','awaiting'].includes(p.status)) return; p.status='withdrawn'; p.failAt=now(); closeDrawer(); location.hash='#txn/'+id; render(); toast('Request withdrawn'); }
@@ -1527,7 +1528,7 @@ function otpFlow(title,done){
   setTimeout(()=>{ const f=$('#pw'); if(f) f.focus(); },50);
   $('#otpNext').onclick=()=>{
     if(!$('#pw').value){ $('#pw').classList.add('err'); toast('Enter your password'); return; }
-    $('#otpb').innerHTML=`<div style="text-align:center"><div class="muted">Enter the code we sent to +971 50 ••• 4521</div><div class="otp">${Array(6).fill(0).map(()=>`<input maxlength="1" inputmode="numeric" autocomplete="one-time-code" oninput="otpMove(this)">`).join('')}</div><button class="btn btn-ghost btn-sm" onclick="fillOtp()">Fill sample code</button><div class="small muted mt8">Resend code in 0:30</div></div>`;
+    $('#otpb').innerHTML=`<div style="text-align:center"><div class="muted">Enter the 6 digit code from your authenticator app</div><div class="otp">${Array(6).fill(0).map(()=>`<input maxlength="1" inputmode="numeric" autocomplete="one-time-code" oninput="otpMove(this)">`).join('')}</div><button class="btn btn-ghost btn-sm" onclick="fillOtp()">Fill sample code</button><div class="small muted mt8">Resend code in 0:30</div></div>`;
     setTimeout(()=>{ const f=document.querySelector('.otp input'); if(f) f.focus(); },50);
     $('#otpNext').textContent='Confirm';
     $('#otpNext').onclick=()=>{ if([...document.querySelectorAll('.otp input')].some(i=>!i.value)){ toast('Enter all 6 digits'); return; } closeModal(); done(); };
@@ -1625,7 +1626,8 @@ function downloadAdvice(id){
 
 /* ================= OTHER VIEWS & MODALS ================= */
 function vTransactions(){
-  const rows=[...S.payments.slice().sort((x,y)=>x.id<y.id?1:-1).map(p=>({t:'International payment to '+ben(p.ben).nick,s:p.id+' · '+p.at,amt:'− '+money(total(p)),st:tag(p.status),go:'#txn/'+p.id,ic:CORRIDORS[ben(p.ben).cc].flag})),...S.other.map(o=>({t:o.t,s:o.s,amt:o.amt,st:'<span class="tag t-green">Completed</span>',ic:o.icon}))];
+  const refunds=S.payments.filter(p=>p.status==='failed').map(p=>({t:'Refund - International Transfer - '+ben(p.ben).nick,s:p.id+' · '+p.failAt,amt:'+ '+money(total(p)),st:'<span class="tag t-green">Completed</span>',go:'#txn/'+p.id,ic:CORRIDORS[ben(p.ben).cc].flag}));
+  const rows=[...refunds,...S.payments.slice().sort((x,y)=>x.id<y.id?1:-1).map(p=>({t:'International Transfer - '+ben(p.ben).nick,s:p.id+' · '+p.at,amt:'− '+money(total(p)),st:tag(p.status),go:'#txn/'+p.id,ic:CORRIDORS[ben(p.ben).cc].flag})),...S.other.map(o=>({t:o.t,s:o.s,amt:o.amt,st:'<span class="tag t-green">Completed</span>',ic:o.icon}))];
   return `<h1>Transactions</h1><p class="sub-title">Everything across your botim business products in one place.</p>
   <div class="card" style="padding:8px 16px">${rows.map(r=>`<div class="list-item" ${r.go?`style="cursor:pointer" onclick="location.hash='${r.go}'"`:''}><div class="li-ic flag">${r.ic}</div><div class="li-main"><div class="t">${r.t}</div><div class="s">${r.s}</div></div><div style="text-align:right"><div class="num" style="font-weight:600">${r.amt}</div>${r.st}</div></div>`).join('')}</div>`;
 }
