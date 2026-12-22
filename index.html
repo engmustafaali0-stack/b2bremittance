@@ -769,7 +769,6 @@ const SINFO = {
   'Cancelled':'This payment couldn\'t go ahead and never reached the Admin. No money was taken. Contact support with the reference.',
   'Rejected':'Your Admin rejected the payment, with a remark. No money was taken.',
   'Expired':'Nobody approved the payment within 24 hours of it reaching the Admin. No money was taken.',
-  'Withdrawn':'The Maker withdrew the payment before it was approved. No money was taken.',
   'Pending':'New beneficiaries can be paid 4 hours after they\'re added. The beneficiary becomes Active when the 4 hours have passed.',
   'Same day':'Same day delivery is an estimate. It can take longer depending on the receiving bank or wallet, weekends and public holidays in either country.'
 };
@@ -1184,12 +1183,7 @@ function calcDraft(){
 const dAmt = () => parseFloat(S.draft.send)||0;
 const dTot = () => { const a=dAmt(); return a&&S.draft.cc? a+feeDue(CORRIDORS[S.draft.cc].cur,S.draft.disc||0):0; };
 function shortfallOptions(need){
-  return `<div class="card mt16" style="border-color:var(--red600)"><div class="row" style="gap:10px;align-items:flex-start;color:#7F1D1D"><span>${ic.warn}</span><div><b>Your balance isn't enough for this payment yet.</b> Add money to your account, then try again.</div></div>
-    <div class="grid mt16" style="gap:8px">
-      <button class="choice" onclick="topUp()"><div class="row between"><div><div class="t">Bank transfer to your botim IBAN</div><div class="s">From any UAE bank. Usually arrives within minutes.</div></div>${ic.arrow}</div></button>
-      <button class="choice" onclick="cardTopUp(${need})"><div class="row between"><div><div class="t">Top up with a UAE debit card</div><div class="s">Instant top-up to your balance</div></div>${ic.arrow}</div></button>
-      <button class="choice" onclick="toast('Opens the botim loan request journey (out of scope)')"><div class="row between"><div><div class="t">Get a botim business loan</div><div class="s">Request financing for this payment</div></div>${ic.arrow}</div></button>
-    </div></div>`;
+  return `<div class="card mt16" style="border-color:var(--red600)"><div class="row" style="gap:10px;align-items:flex-start;color:#7F1D1D"><span>${ic.warn}</span><div><b>Your balance isn't enough for this payment yet.</b> Add money to your account, then try again.</div></div></div>`;
 }
 const balLine = () => '';
 
@@ -1459,7 +1453,7 @@ function renderDrawer(){
   const foot = canAct ? `<div class="radio-row"><label><input type="radio" name="dec" ${S.dDecision==='a'?'checked':''} onchange="S.dDecision='a';renderDrawer()"> Authorize</label><label><input type="radio" name="dec" ${S.dDecision==='r'?'checked':''} onchange="S.dDecision='r';renderDrawer()"> Reject</label></div>
       <label class="f">Remark ${S.dDecision==='r'?'':'<span class="muted">(optional)</span>'}</label><textarea class="input" id="drm" oninput="S.dRemark=this.value" style="min-height:64px" placeholder="${S.dDecision==='r'?'Tell the submitter why, so they can fix it':'Add a note'}">${S.dRemark||''}</textarea>
       <button class="btn btn-primary btn-block mt16" ${S.dDecision?'':'disabled'} onclick="submitDecision('${id}')">Submit</button>`
-    : own ? `<div class="alert a-info"><span class="ic">${ic.info}</span><div>Waiting for Admin approval. You can't approve your own request.</div></div>${item.kind==='pay'?`<button class="btn btn-danger btn-block mt8" onclick="withdrawReq('${id}')">Withdraw request</button>`:''}`
+    : own ? `<div class="alert a-info"><span class="ic">${ic.info}</span><div>Waiting for Admin approval. You can't approve your own request.</div></div>`
     : `<div class="small muted">Status: ${item.status}${item.checker?' · by '+USERS[item.checker].name+' · '+item.checkAt:''}</div>`;
   $('#drawer').innerHTML=`<div class="drawer"><div class="drawer-h"><div><h3>${item.type} · <span class="num">${item.id}</span></h3><div class="small muted">Submitted by ${USERS[item.by].name} · ${item.at}${item.status==='pending'&&item.kind!=='other'?' · expires '+(item.kind==='pay'?pay(id).expires:ben(item.ref).expires):''}</div></div><button class="icon-btn" onclick="closeDrawer()">${ic.x}</button></div>
     <div class="drawer-b">${body}</div><div class="drawer-f">${foot}</div></div>`;
@@ -1520,7 +1514,6 @@ function confirmFinal(id){
   <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" ${short?'disabled':''} id="finalOk">Authorize</button></div>`);
   const ok=$('#finalOk'); if(ok) ok.onclick=()=>{ closeModal(); otpFlow('Authorize request',()=>{ executePay(p,r); S.dRemark=''; closeDrawer(); render(); toast('Authorized'); }); };
 }
-function withdrawReq(id){ const p=pay(id); if(!['checking','pending_info','review','awaiting'].includes(p.status)) return; p.status='withdrawn'; p.failAt=now(); closeDrawer(); location.hash='#txn/'+id; render(); toast('Request withdrawn'); }
 function otpFlow(title,done){
   openModal(`<div class="modal-h"><h3>${title}</h3><button class="icon-btn" onclick="closeModal()">${ic.x}</button></div>
   <div class="modal-b" id="otpb"><label class="f">Password</label><input class="input" type="password" id="pw" autocomplete="current-password" placeholder="Enter your portal password"><button class="btn btn-ghost btn-sm mt8" style="padding:0" onclick="$('#pw').value='samplepassword'">Fill sample password</button></div>
@@ -1578,7 +1571,7 @@ function vTxn(id){
   const pendingNotMine = p.status==='awaiting'; const preDebit=['checking','pending_info','review','awaiting','notprocessed','expired','rejected','withdrawn'].includes(p.status); const canWithdraw=['checking','pending_info','review','awaiting'].includes(p.status)&&p.by===S.persona;
   return `<div class="crumbs"><a href="#intl">International payments</a> / ${p.id}</div>
   <div class="row between mb24" style="flex-wrap:wrap"><div><h1>${nm(total(p))} to ${b.nick}</h1><p class="sub-title" style="margin:0">${p.id} · initiated ${p.at} by ${USERS[p.by].name}</p></div>
-  <div class="row">${tag(p.status)}${p.status==='completed'?`<button class="btn btn-primary" onclick="downloadAdvice('${p.id}')">${ic.dl} Download payment advice</button>`:''}${pendingNotMine&&isAdmin()?`<button class="btn btn-primary" onclick="go('approve:${p.id}')">Review</button>`:''}${canWithdraw?`<button class="btn btn-danger" onclick="withdrawReq('${p.id}')">Withdraw</button>`:''}</div></div>
+  <div class="row">${tag(p.status)}${p.status==='completed'?`<button class="btn btn-primary" onclick="downloadAdvice('${p.id}')">${ic.dl} Download payment advice</button>`:''}${pendingNotMine&&isAdmin()?`<button class="btn btn-primary" onclick="go('approve:${p.id}')">Review</button>`:''}</div></div>
   <div class="grid g-main"><div class="grid" style="align-content:start">${banner}
     <div class="card"><h3>Progress</h3><div class="tl mt16">${timeline(p).map(x=>`<div class="tl-i ${x.cls}"><span class="tl-dot">${x.cls==='done'?ic.check:x.cls==='fail'?ic.x:''}</span><div><div class="tl-t">${x.t}${sinfo(x.t)}</div><div class="tl-s">${x.s}</div></div></div>`).join('')}</div></div></div>
   <div class="grid" style="align-content:start">
@@ -1679,7 +1672,7 @@ const SCEN=[
   ['Cancelled','The checks didn\'t clear, or the business didn\'t send the requested details in time. The payment never reaches the Admin; no money was taken and no reason is given.',()=>{S.persona='maker';location.hash='#txn/IP-10234';},'Open'],
   ['Maker creates a payment','Starts on the International payments page: enter the amount and pick the currency, then beneficiary, invoice and purpose. Review and submit.',()=>{S.persona='maker';S.introSeen=true;location.hash='#intl';},'Start'],
   ['Pay from a supplier invoice','Choose an unpaid invoice and pay it; the supplier and invoice are filled in, you enter the amount.',()=>{S.persona='maker';S.introSeen=true;location.hash='#invoices';},'Open'],
-  ['Not enough money','At submit, the balance check says the balance isn\'t enough. No balance figure is shown in BizPay; the business sees ways to add money and Submit is blocked.',()=>{S.persona='maker';S.balance=1200;S.introSeen=true;startPay('HK','B3');S.draft.send='5000';S.draft.last='send';calcDraft();pickInv(S.invoices.find(i=>i.ben==='B3'&&i.status!=='paid').id);location.hash='#pay/2';},'Try it'],
+  ['Not enough money','At submit, the balance check says the balance isn\'t enough. No balance figure is shown in BizPay; the business sees a balance not enough message and Submit is blocked.',()=>{S.persona='maker';S.balance=1200;S.introSeen=true;startPay('HK','B3');S.draft.send='5000';S.draft.last='send';calcDraft();pickInv(S.invoices.find(i=>i.ben==='B3'&&i.status!=='paid').id);location.hash='#pay/2';},'Try it'],
   ['Rate refreshes before approval','The rate refresh is shortened to 10 seconds here so you can see it update.',()=>{S.persona='admin';S.quoteSecs=10;location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open'],
   ['Approval request expired','Nobody approved in time. Shown as Expired; no money taken.',()=>{location.hash='#txn/IP-10236';},'Open'],
   ['Documents required','Before the payment goes to the Admin, the business has 5 hours to upload documents. After upload it moves to Documents under review, then to Pending approval.',()=>{S.persona='maker';location.hash='#txn/IP-10238';},'Open'],
@@ -1693,7 +1686,7 @@ const SCEN=[
   ['Beneficiary can\'t be added','Screening doesn\'t clear. The business only sees that it couldn\'t be added, with no reason.',()=>{S.persona='maker';S.forceBenFail=true;location.hash='#beneficiaries';setTimeout(()=>startBen(),50);},'Try it'],
   ['Bank details changed before a payment','Hengtai\'s account was changed yesterday by Sara. Omar sees the full bank details when approving and verifies them himself.',()=>{S.persona='admin';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open'],
   ['Account name doesn\'t match','The receiving bank returns a different account name. The maker sees it on the beneficiary, and the Admin sees the name check result with the beneficiary details.',()=>{S.persona='maker';S.forceNoMatch=true;location.hash='#beneficiaries';setTimeout(()=>startBen('IN'),50);},'Try it'],
-  ['Maker can\'t approve their own request','Sara sees her pending payment as read-only and can withdraw it.',()=>{S.persona='maker';S.apTab='req';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open'],
+  ['Maker can\'t approve their own request','Sara sees her pending payment as read-only, with no actions.',()=>{S.persona='maker';S.apTab='req';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open'],
   ['Add a new supplier from invoices','Add invoice, then "+ New supplier" goes into adding a beneficiary.',()=>{S.introSeen=true;location.hash='#invoices';setTimeout(addInvoice,50);},'Open'],
   ['First-time user','A business that has never paid abroad: no payments, invoices or beneficiaries yet. Also available from the View as switch in the top banner.',()=>{emptyBiz();S.introSeen=true;location.hash='#intl';},'Open'],
   ['Send again','Repeat a completed payment: supplier, currency, amount and purpose are filled in; add the new invoice.',()=>{S.introSeen=true;location.hash='#intl';},'Open'],
