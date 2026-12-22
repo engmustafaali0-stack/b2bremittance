@@ -1515,7 +1515,7 @@ function confirmFinal(id){
       <div class="kv"><span class="k">Balance after this payment</span><span class="v" style="${short?'color:var(--red600)':''}">${nm(S.balance-tot)}</span></div>
     </div>
     ${short?`<div class="alert a-err mt8"><span class="ic">${ic.warn}</span><div>Not enough balance. <a href="javascript:closeModal();topUp()">Add money</a> before you authorize.</div></div>`:''}
-    <p class="small muted" id="consentLine" style="margin:16px 0 0">By authorizing, you confirm the payment details are correct and agree to the botim business terms and conditions, including sharing the payment and beneficiary details with our partners to screen and complete this payment.</p>
+    <p class="small muted" id="consentLine" style="margin:16px 0 0">I consent to share and transfer my data with service providers outside the UAE.</p>
   </div>
   <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" ${short?'disabled':''} id="finalOk">Authorize</button></div>`);
   const ok=$('#finalOk'); if(ok) ok.onclick=()=>{ closeModal(); otpFlow('Authorize request',()=>{ executePay(p,r); S.dRemark=''; closeDrawer(); render(); toast('Authorized'); }); };
