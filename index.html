@@ -1483,7 +1483,7 @@ function submitDecision(id){
     else { const o=S.otherApprovals.find(x=>x.id===id); o.status='rejected'; o.checker='admin'; o.checkAt=now(); }
     S.dRemark=''; closeDrawer(); render(); toast('Rejected'); return;
   }
-  if(item.kind==='pay'){ confirmFinal(id); return; }
+  if(item.kind==='pay'){ otpFlow('Authorize request',()=>confirmFinal(id),'Continue'); return; }
   otpFlow('Authorize request',()=>{
     if(item.kind==='pay'){ const p=pay(id); executePay(p,S.rates[ben(p.ben).cc]); }
     else if(item.kind==='ben'){ const b=ben(item.ref); b.approvedAt=now(); activateBen(b); notify(b.addedBy,'Beneficiary approved',b.status==='active'?`${b.nick} is ready to pay.`:`${b.nick} is approved. You can pay them from ${b.availFrom}.`,'#ben/'+b.id); }
@@ -1493,7 +1493,7 @@ function submitDecision(id){
 }
 function confirmFinal(id){
   const p=pay(id); const b=ben(p.ben); const c=CORRIDORS[b.cc]; const shown=S.rates[b.cc];
-  // final quote (A2) fetched one last time when the Admin clicks Authorize
+  // final quote (A2) fetched one last time after the password and authenticator OTP
   let r=shown; if(S.forceRateMove){ S.forceRateMove=false; r=+(shown*0.996).toFixed(4); S.rates[b.cc]=r; S.dRateMoved=true; const q=$('#dq'); if(q) q.innerHTML=dQuote(p,r,true); }
   const moved=r!==shown; const tot=totalAt(p,r); const short=tot>S.balance;
   openModal(`<div class="modal-h"><h3>Confirm the final amount</h3><button class="icon-btn" onclick="closeModal()">${ic.x}</button></div>
@@ -1512,18 +1512,18 @@ function confirmFinal(id){
     <p class="small muted" id="consentLine" style="margin:16px 0 0">I consent to share and transfer my data with service providers outside the UAE.</p>
   </div>
   <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" ${short?'disabled':''} id="finalOk">Authorize</button></div>`);
-  const ok=$('#finalOk'); if(ok) ok.onclick=()=>{ closeModal(); otpFlow('Authorize request',()=>{ executePay(p,r); S.dRemark=''; closeDrawer(); render(); toast('Authorized'); }); };
+  const ok=$('#finalOk'); if(ok) ok.onclick=()=>{ closeModal(); executePay(p,r); S.dRemark=''; closeDrawer(); render(); toast('Authorized'); };
 }
-function otpFlow(title,done){
+function otpFlow(title,done,lastLabel){
   openModal(`<div class="modal-h"><h3>${title}</h3><button class="icon-btn" onclick="closeModal()">${ic.x}</button></div>
   <div class="modal-b" id="otpb"><label class="f">Password</label><input class="input" type="password" id="pw" autocomplete="current-password" placeholder="Enter your portal password"><button class="btn btn-ghost btn-sm mt8" style="padding:0" onclick="$('#pw').value='samplepassword'">Fill sample password</button></div>
   <div class="modal-f"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="otpNext">Continue</button></div>`);
   setTimeout(()=>{ const f=$('#pw'); if(f) f.focus(); },50);
   $('#otpNext').onclick=()=>{
     if(!$('#pw').value){ $('#pw').classList.add('err'); toast('Enter your password'); return; }
-    $('#otpb').innerHTML=`<div style="text-align:center"><div class="muted">Enter the 6 digit code from your authenticator app</div><div class="otp">${Array(6).fill(0).map(()=>`<input maxlength="1" inputmode="numeric" autocomplete="one-time-code" oninput="otpMove(this)">`).join('')}</div><button class="btn btn-ghost btn-sm" onclick="fillOtp()">Fill sample code</button><div class="small muted mt8">Resend code in 0:30</div></div>`;
+    $('#otpb').innerHTML=`<div style="text-align:center"><div class="muted">Enter the 6 digit code from your authenticator app</div><div class="otp">${Array(6).fill(0).map(()=>`<input maxlength="1" inputmode="numeric" autocomplete="one-time-code" oninput="otpMove(this)">`).join('')}</div><button class="btn btn-ghost btn-sm" onclick="fillOtp()">Fill sample code</button></div>`;
     setTimeout(()=>{ const f=document.querySelector('.otp input'); if(f) f.focus(); },50);
-    $('#otpNext').textContent='Confirm';
+    $('#otpNext').textContent=lastLabel||'Confirm';
     $('#otpNext').onclick=()=>{ if([...document.querySelectorAll('.otp input')].some(i=>!i.value)){ toast('Enter all 6 digits'); return; } closeModal(); done(); };
   };
 }
@@ -1667,7 +1667,7 @@ function emailPreview(){
 /* ================= SCENARIOS ================= */
 function scen(fn){ S=seed(); closeModal(); closeDrawer(true); fn(); render(); }
 const SCEN=[
-  ['Maker submits, Admin approves','Sara\'s payment was checked first, then reached Omar. He reviews it in the approvals module: current rate, wallet balance, full beneficiary details, invoice and documents, and authorizes with password and authenticator OTP. Then Approved, Processing and Completed.',()=>{S.persona='admin';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open approval'],
+  ['Maker submits, Admin approves','Sara\'s payment was checked first, then reached Omar. He reviews it in the approvals module: current rate, wallet balance, full beneficiary details, invoice and documents, and authorizes: password, then authenticator OTP, then the final amount. Then Approved, Processing and Completed.',()=>{S.persona='admin';location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Open approval'],
   ['Checked before approval','A payment just submitted shows Initiated while our checks run. When they pass, it becomes Pending approval and the Admin is alerted. Nothing is taken from the balance.',()=>{S.persona='maker';location.hash='#txn/IP-10242';screenPay(pay('IP-10242'));},'Watch it'],
   ['Cancelled','The checks didn\'t clear, or the business didn\'t send the requested details in time. The payment never reaches the Admin; no money was taken and no reason is given.',()=>{S.persona='maker';location.hash='#txn/IP-10234';},'Open'],
   ['Maker creates a payment','Starts on the International payments page: enter the amount and pick the currency, then beneficiary, invoice and purpose. Review and submit.',()=>{S.persona='maker';S.introSeen=true;location.hash='#intl';},'Start'],
@@ -1679,7 +1679,7 @@ const SCEN=[
   ['Documents under review','Documents were sent and are being reviewed. The payment hasn\'t reached the Admin yet.',()=>{location.hash='#txn/IP-10237';},'Open'],
   ['Failed and refunded','The payout failed after the debit; refunded in full.',()=>{location.hash='#txn/IP-10239';},'Open'],
   ['Returned by the bank and refunded','The supplier\'s bank sent it back after completion.',()=>{location.hash='#txn/IP-10233';},'Open'],
-  ['Rate changes at Authorize','When Omar clicks Authorize, the final rate is fetched once more. A confirmation shows the final AED total and what Hengtai receives, here with a changed rate, before password and authenticator OTP.',()=>{S.persona='admin';S.forceRateMove=true;location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Try it'],
+  ['Rate changes at Authorize','When Omar clicks Authorize, he enters his password and authenticator OTP. The final rate is then fetched once more, and a confirmation shows the final AED total and what Hengtai receives, here with a changed rate. He clicks Authorize to finish.',()=>{S.persona='admin';S.forceRateMove=true;location.hash='#approvals';setTimeout(()=>openDrawer('IP-10241'),50);},'Try it'],
   ['Corridor temporarily unavailable','Payments to Türkiye are paused and can\'t be selected.',()=>{S.pausedCorridor='TR';S.introSeen=true;location.hash='#intl';},'Try it'],
   ['New beneficiary: 4 hour hold','Pacific Components was added 2 hours ago with the waiver unticked. It shows as Pending with the time it can be paid, and it can\'t be picked for a payment until the 4 hours have passed. New beneficiaries have the waiver ticked by default and can be paid once checked.',()=>{S.persona='maker';S.introSeen=true;location.hash='#beneficiaries';},'Try it'],
   ['Beneficiary needs more information','After review, the maker has 72 hours to upload a document before the beneficiary can be paid.',()=>{S.persona='maker';S.forceBenInfo=true;location.hash='#beneficiaries';setTimeout(()=>startBen(),50);},'Try it'],
